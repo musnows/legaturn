@@ -15,6 +15,7 @@ import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.webkit.*
+import android.window.OnBackInvokedDispatcher
 import java.net.URLConnection
 
 class MainActivity : Activity() {
@@ -22,7 +23,7 @@ class MainActivity : Activity() {
     private var chooser: ValueCallback<Array<Uri>>? = null
     private var recording: PianoRecorder? = null
     private var foreground = false
-    private var requested = false
+    private var pendingPickup: PickupMode? = null
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -98,8 +99,13 @@ class MainActivity : Activity() {
                 return true
             }
         }
-        view.addJavascriptInterface(Microphone(), "Piano")
+        view.addJavascriptInterface(PianoBridge(), "Piano")
         view.loadUrl("https://appassets.androidplatform.net/index.html")
+        if (Build.VERSION.SDK_INT >= 33) {
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(
+                OnBackInvokedDispatcher.PRIORITY_DEFAULT, ::handleBack
+            )
+        }
     }
 
     // Some large-screen window managers ignore the requested activity orientation.
@@ -133,12 +139,16 @@ class MainActivity : Activity() {
         }
     }
 
-    private inner class Microphone {
-        @JavascriptInterface fun start() = runOnUiThread {
+    private inner class PianoBridge {
+        @JavascriptInterface fun versionName(): String =
+            packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
+
+        @JavascriptInterface fun start(mode: String) = runOnUiThread {
+            val pickup = PickupMode.entries.firstOrNull { it.name == mode } ?: PickupMode.GRADED
             if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                startListening()
+                startListening(pickup)
             } else {
-                requested = true
+                pendingPickup = pickup
                 requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 11)
             }
         }
@@ -148,9 +158,10 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(code: Int, names: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(code, names, results)
-        if (code != 11 || !requested) return
-        requested = false
-        if (results.firstOrNull() == PackageManager.PERMISSION_GRANTED) startListening()
+        if (code != 11) return
+        val pickup = pendingPickup ?: return
+        pendingPickup = null
+        if (results.firstOrNull() == PackageManager.PERMISSION_GRANTED) startListening(pickup)
         else emit("micState('denied')")
     }
 
@@ -158,10 +169,10 @@ class MainActivity : Activity() {
         if (!isDestroyed) view.evaluateJavascript("window.$script", null)
     }
 
-    private fun startListening() {
+    private fun startListening(pickup: PickupMode) {
         if (recording != null || !foreground) return
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        val session = PianoRecorder { source, event ->
+        val session = PianoRecorder(pickup) { source, event ->
             runOnUiThread {
                 if (recording === source) {
                     emit(event)
@@ -174,7 +185,7 @@ class MainActivity : Activity() {
     }
 
     private fun stopListening() {
-        requested = false
+        pendingPickup = null
         recording?.cancel()
         recording = null
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -198,7 +209,9 @@ class MainActivity : Activity() {
         super.onStop()
     }
 
-    override fun onBackPressed() {
+    override fun onBackPressed() = handleBack()
+
+    private fun handleBack() {
         view.evaluateJavascript("window.backAction?.()") { handled ->
             if (handled != "true") finish()
         }

@@ -13,3 +13,4 @@ app/src/debug/assets/*.xml
 *.aab
 *.keystore
 *.jks
+*.p12

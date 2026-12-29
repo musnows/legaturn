@@ -2,8 +2,15 @@ package top.musnow.piano
 
 import kotlin.math.*
 
+enum class PickupMode(val minimumPeak: Double) {
+    GRADED(0.0012),
+    LOW(0.0024),
+    STANDARD(GRADED.minimumPeak),
+    HIGH(0.0006)
+}
+
 /** Spectral peak and attack detector. A result contains newly struck MIDI keys only. */
-class PitchDetector(rate: Int) {
+class PitchDetector @JvmOverloads constructor(rate: Int, private val pickup: PickupMode = PickupMode.GRADED) {
     private val size = 8192
     private val window = size / 2
     private val binHz = rate / (2.0 * size)
@@ -67,7 +74,7 @@ class PitchDetector(rate: Int) {
             val rising = strength > previous[key] * 1.12 && strength > envelope[key] * 1.12
             previous[key] = strength
             envelope[key] = max(strength, envelope[key] * 0.80)
-            if (strength < max(0.0012, peakLevel * 0.12)) {
+            if (strength < max(pickup.minimumPeak, peakLevel * 0.12)) {
                 if (rising && strength > max(0.0006, loudest * 0.025)) weak.add(key)
                 stable[key] = 0
                 candidate[key] = false
@@ -92,12 +99,28 @@ class PitchDetector(rate: Int) {
             val frames = 4
             val threshold = max(envelope[key] * 0.95, recentPeak[key] * 0.75)
             if (candidate[key] && stable[key] >= frames && strength >= threshold) {
+                if (pickup != PickupMode.GRADED && !isTonalPeak(key, freqs[key])) continue
                 attacks.add(key)
                 lastAttack[key] = clock
                 candidate[key] = false
             }
         }
         return attacks.sortedByDescending { peaks[it] }.take(10)
+    }
+
+    // A piano tone should be near a key frequency and at least six times the
+    // median magnitude of nearby bins. This check is independent of the score.
+    private fun isTonalPeak(key: Int, hz: Double): Boolean {
+        if (abs(69 + 12 * log2(hz / 440) - key) > 0.25) return false
+        val bin = (hz / binHz).roundToInt()
+        val start = max(1, bin - 32)
+        val end = min(magnitude.lastIndex, bin + 32)
+        val floor = magnitude[bin] / 6
+        var quiet = 0
+        for (i in start..end) {
+            if (magnitude[i] < floor) quiet++
+        }
+        return quiet * 2 > end - start + 1
     }
 
     private fun spectrum() {

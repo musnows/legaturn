@@ -7,7 +7,10 @@ import android.media.MediaRecorder
 import android.os.Process
 import android.os.SystemClock
 
-class PianoRecorder(private val emit: (PianoRecorder, String) -> Unit) : Thread("Piano input") {
+class PianoRecorder(
+    private val pickup: PickupMode,
+    private val emit: (PianoRecorder, String) -> Unit
+) : Thread("Piano input") {
     @Volatile private var active = true
 
     fun cancel() {
@@ -26,7 +29,7 @@ class PianoRecorder(private val emit: (PianoRecorder, String) -> Unit) : Thread(
             val size = AudioRecord.getMinBufferSize(rate, channel, encoding)
             recorder = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION,
                 rate, channel, encoding, maxOf(size * 2, buffer.size * 8))
-            val detector = PitchDetector(rate)
+            val detector = PitchDetector(rate, pickup)
             recorder.startRecording()
             check(recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING)
             emit(this, "micState('on')")

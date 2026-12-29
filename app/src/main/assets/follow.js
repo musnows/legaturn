@@ -15,10 +15,16 @@ export class Follower {
     }
 
     hear(keys, at, settings, weak = []) {
-        if (!this.current) return
+        if (!this.current || !keys.length) return
+        if (settings.mode === 'advance') {
+            const offBeat = this.checkRhythm(at, this.current.time)
+            this.index++
+            return { kind: settings.rhythm && offBeat ? 'rhythm' : 'advanced', notes: [] }
+        }
+        const strict = settings.mode ? settings.mode === 'strict' : settings.strict
         const heard = new Set(keys)
         const matches = (event) => event?.notes.some((note) => heard.has(note.midi))
-        if (!settings.strict && !matches(this.current)) {
+        if (!strict && !matches(this.current)) {
             // Require two consecutive matching attacks before jumping over missed notes.
             const next = this.pending?.indices.find((i) => matches(this.events[i + 1]))
             if (next !== undefined) {
@@ -39,10 +45,10 @@ export class Follower {
         this.pending = null
         const event = this.current
         const details = this.markEvent(heard, weak, !matches(event))
-        if (settings.strict && details.missing.length) {
+        if (strict && details.missing.length) {
             return { kind: matches(event) ? 'missing' : 'wrong', notes: details.missing }
         }
-        if (settings.strict && details.extra) {
+        if (strict && details.extra) {
             this.matched.clear()
             return { kind: 'extra', notes: event.notes }
         }

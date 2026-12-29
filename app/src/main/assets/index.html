@@ -45,10 +45,6 @@
                     <i data-icon="hand"></i>
                     指法
                 </button>
-                <button id="edit" aria-label="编辑指法">
-                    <i data-icon="edit"></i>
-                    <span>编辑</span>
-                </button>
             </nav>
             <section id="sheet" aria-label="曲谱"></section>
             <div id="empty" hidden>
@@ -99,6 +95,23 @@
                 <button type="submit" class="primary">导入曲谱</button>
             </form>
         </template>
+        <dialog id="library-page" aria-labelledby="library-title">
+            <div class="library-bar">
+                <div class="library-heading">
+                    <h2 id="library-title">我的曲谱</h2>
+                    <span id="score-count"></span>
+                </div>
+                <label class="score-search">
+                    <i data-icon="search"></i>
+                    <input id="score-query" type="search" placeholder="搜索曲名" aria-label="搜索曲名" autocomplete="off" />
+                </label>
+                <button id="library-file"><i data-icon="file"></i>本地导入 XML</button>
+                <button id="library-url" class="primary"><i data-icon="link"></i>链接导入</button>
+                <button id="library-close" aria-label="关闭曲库" autofocus><i data-icon="x"></i></button>
+            </div>
+            <div class="score-list"></div>
+            <p id="library-state" role="status" hidden></p>
+        </dialog>
         <dialog id="panel">
             <div class="caption">
                 <h2></h2>

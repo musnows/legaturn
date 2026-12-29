@@ -6,6 +6,8 @@ import './vendor/spark-md5.min.js'
 
 const $ = (selector) => document.querySelector(selector)
 const paths = {
+    search: 'M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0M16 16l5 5',
+    music: 'M9 17V5l11-2v12M9 17a3.5 3 0 1 1-7 0 3.5 3 0 0 1 7 0M20 15a3.5 3 0 1 1-7 0 3.5 3 0 0 1 7 0',
     link: 'M9 15l6-6M10 6l2-2a5.66 5.66 0 0 1 8 8l-3 3a5.66 5.66 0 0 1-8 0M14 18l-2 2a5.66 5.66 0 0 1-8-8l3-3a5.66 5.66 0 0 1 8 0',
     file: 'M14 2H5v20h14V7zM14 2v6h5M9 13h6M9 17h4',
     book: 'M12 6Q7 2 2 5V20Q7 17 12 21Q17 17 22 20V5Q17 2 12 6V21',
@@ -16,7 +18,6 @@ const paths = {
     left: 'M15 5l-7 7 7 7',
     right: 'M9 5l7 7-7 7',
     hand: 'M6 13V6a1.6 1.6 0 0 1 3.2 0v5V3.8a1.6 1.6 0 0 1 3.2 0V11 5a1.6 1.6 0 0 1 3.2 0v7V8a1.6 1.6 0 0 1 3.2 0v7c0 8-9 9-13 4l-4-5c-1-2 1-3 2-2l2.2 2',
-    edit: 'M4 16L17 3l4 4L8 20l-5 1zM14 6l4 4',
     x: 'M6 6l12 12M18 6L6 18',
     pause: 'M9 5v14M15 5v14',
     mic: 'M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0zM5 10v1a7 7 0 0 0 14 0v-1M12 18v4M9 22h6',
@@ -28,23 +29,33 @@ function icon(el, key) {
         '"/></svg>'
 }
 document.querySelectorAll('[data-icon]').forEach((el) => icon(el, el.dataset.icon))
+const modes = {
+    flow: ['连贯演奏', '标记错音和漏音，继续跟随演奏'],
+    strict: ['纠错练习', '等待弹对，和弦支持单独补音'],
+    advance: ['无差别继续', '识别到琴键就前进一步，和弦算一次，不检查对错'],
+}
+const sensitivities = ['LOW', 'STANDARD', 'HIGH']
+const { strict, ...saved } = JSON.parse(localStorage.getItem('preferences') || '{}')
 const options = {
     rows: 2,
     columns: 4,
     notation: 'number',
     hand: 0,
-    strict: false,
+    mode: strict ? 'strict' : 'flow',
+    sensitivity: 'STANDARD',
     rhythm: false,
     fingers: true,
-    ...JSON.parse(localStorage.getItem('preferences') || '{}'),
+    ...saved,
 }
 const panel = $('#panel')
+const libraryPage = $('#library-page')
+const scoreList = $('.score-list')
+const scoreQuery = $('#score-query')
 const sheet = $('#sheet')
 let score,
     record,
     tracker,
     database,
-    editing = false,
     listening = false
 let generation = 0,
     micTimer,
@@ -87,10 +98,10 @@ function openDB() {
     })
 }
 
-function library(action, data) {
+function readScore(id) {
     return new Promise((resolve, reject) => {
-        const transaction = database.transaction('library', action === 'get' ? 'readonly' : 'readwrite')
-        const request = transaction.objectStore('library')[action](data)
+        const transaction = database.transaction('library')
+        const request = transaction.objectStore('library').get(id)
         transaction.oncomplete = () => resolve(request.result)
         transaction.onabort = () => reject(transaction.error || request.error)
     })
@@ -122,11 +133,9 @@ function choices() {
             el.setAttribute('aria-pressed', el.classList.contains('selected'))
         })
     }
-    $('#mode span').textContent = options.strict ? '纠错练习' : '连贯演奏'
+    $('#mode span').textContent = modes[options.mode][0]
     $('#fingers').classList.toggle('selected', options.fingers)
-    $('#edit').classList.toggle('selected', editing)
-    $('#edit span').textContent = editing ? '完成' : '编辑'
-    $('#listen').disabled = !score || editing || !tracker.events.length
+    $('#listen').disabled = !score || !tracker.events.length
     localStorage.setItem('preferences', JSON.stringify(options))
 }
 
@@ -228,7 +237,6 @@ function load(item, parsed = parseScore(item.xml)) {
     score = parsed
     record = item
     localStorage.setItem('last', item.id)
-    editing = false
     $('#empty').hidden = true
     sheet.hidden = false
     $('#timeline').hidden = false
@@ -295,11 +303,16 @@ function button(target, label, handler, cls = '') {
     return el
 }
 
-function setting(target, label, values, selected, change) {
+function setting(target, label, values, selected, change, hint) {
     const field = document.createElement('div')
     field.className = 'field'
     const title = document.createElement('label')
     title.textContent = label
+    if (hint) {
+        const detail = document.createElement('small')
+        detail.textContent = hint
+        title.appendChild(detail)
+    }
     field.appendChild(title)
     const group = document.createElement('div')
     group.className = 'switch'
@@ -312,6 +325,13 @@ function setting(target, label, values, selected, change) {
 
 function settings() {
     const pane = dialog('练习设置')
+    const version = window.Piano?.versionName?.()
+    if (version) {
+        const label = document.createElement('span')
+        label.className = 'app-version'
+        label.textContent = 'v' + version
+        $('#panel h2').appendChild(label)
+    }
     function set(key, value) {
         options[key] = value
         choices()
@@ -320,35 +340,21 @@ function settings() {
     }
     setting(pane, '每页行数', [1, 2, 3, 4, 5], options.rows - 1, (i) => set('rows', i + 1))
     setting(pane, '每行小节', [2, 4, 6], options.columns / 2 - 1, (i) => set('columns', (i + 1) * 2))
+    setting(
+        pane,
+        '收音灵敏度',
+        ['低', '标准', '高'],
+        sensitivities.indexOf(options.sensitivity),
+        (i) => set('sensitivity', sensitivities[i]),
+        '仅用于无差别继续',
+    )
     setting(pane, '节奏检查', ['关', '开'], +options.rhythm, (i) => set('rhythm', !!i))
-    setting(pane, '显示指法', ['关', '开'], +options.fingers, (i) => {
-        editing = false
-        set('fingers', !!i)
-    })
+    setting(pane, '显示指法', ['关', '开'], +options.fingers, (i) => set('fingers', !!i))
     button(pane, '完成', () => panel.close(), 'primary')
 }
 
-function editFinger(note) {
-    const pane = dialog((note.hand === 1 ? '右手' : '左手') + ' · ' + pitchName(note.midi))
-    const selected = record.edits[note.id] ?? note.finger
-    async function update(value) {
-        const next = { ...record, edits: { ...record.edits, [note.id]: value } }
-        try {
-            await library('put', next)
-            if (next.id === record.id) record = next
-            refresh(true)
-            panel.close()
-        } catch {
-            message('指法保存失败，请检查存储空间')
-        }
-    }
-    setting(pane, '指法', [1, 2, 3, 4, 5], Number(selected) - 1, (i) => update(String(i + 1)))
-    button(pane, '清空指法', () => update(''), 'choice')
-    button(pane, '恢复原谱指法', () => update(note.finger), 'choice')
-}
-
 function openFile() {
-    panel.close()
+    libraryPage.close()
     $('#file').click()
 }
 
@@ -369,41 +375,73 @@ $('#file').onchange = async (e) => {
 $('.import').onclick = openFile
 $('#empty-url').onclick = showUrlForm
 $('#library').onclick = showLibrary
+$('#library-file').onclick = openFile
+$('#library-url').onclick = showUrlForm
+$('#library-close').onclick = () => libraryPage.close()
+scoreQuery.oninput = filterLibrary
+
+function filterLibrary() {
+    const query = scoreQuery.value.trim().toLowerCase()
+    let visible = 0
+    for (const row of scoreList.children) {
+        row.hidden = !row.textContent.toLowerCase().includes(query)
+        if (!row.hidden) visible++
+    }
+    const total = scoreList.childElementCount
+    $('#score-count').textContent = query ? `${visible} / ${total} 首` : `${total} 首`
+    const state = $('#library-state')
+    state.hidden = visible > 0
+    state.textContent = total ? '没有匹配的曲谱' : '从本地文件或链接导入第一份曲谱'
+    scoreList.scrollTop = 0
+}
 
 function showLibrary() {
     stop()
-    const pane = dialog('我的曲谱')
-    const list = document.createElement('div')
-    list.className = 'score-list'
-    const actions = document.createElement('div')
-    actions.className = 'import-actions'
-    pane.append(list, actions)
-    const local = button(actions, '本地导入 XML', openFile)
-    const online = button(actions, '链接导入', showUrlForm, 'primary')
-    for (const [el, key] of [[local, 'file'], [online, 'link']]) {
-        const glyph = document.createElement('i')
-        icon(glyph, key)
-        el.prepend(glyph)
-    }
+    panel.close()
+    scoreList.replaceChildren()
+    scoreQuery.value = ''
+    $('#score-count').textContent = ''
+    $('#library-state').hidden = true
+    libraryPage.showModal()
 
     // Keep only titles and IDs in the list, not every imported XML document.
+    const entries = []
     const request = database.transaction('library').objectStore('library').index('displayTitle').openKeyCursor()
+    request.onerror = () => {
+        $('#library-state').textContent = '曲库读取失败，请重新打开'
+        $('#library-state').hidden = false
+    }
     request.onsuccess = () => {
+        if (!libraryPage.open) return
         const cursor = request.result
-        if (!cursor || !list.isConnected || !panel.open) return
-        const { primaryKey: id, key: title } = cursor
-        const selected = id === record?.id ? ' selected' : ''
-        button(list, title, async () => {
-            const item = await library('get', id)
-            if (!list.isConnected || !panel.open) return
-            load(item)
-            panel.close()
-        }, 'choice' + selected)
-        cursor.continue()
+        if (cursor) {
+            entries.push({ id: cursor.primaryKey, title: cursor.key })
+            cursor.continue()
+            return
+        }
+        const collator = new Intl.Collator('zh-CN', { numeric: true })
+        entries.sort((a, b) => collator.compare(a.title, b.title))
+        const rows = document.createDocumentFragment()
+        for (const { id, title } of entries) {
+            const row = button(rows, title, async () => {
+                const item = await readScore(id)
+                if (!libraryPage.open || !row.isConnected) return
+                load(item)
+                libraryPage.close()
+            }, 'score-entry')
+            const current = id === record?.id
+            row.setAttribute('aria-current', String(current))
+            const glyph = document.createElement('i')
+            icon(glyph, current ? 'wave' : 'music')
+            row.prepend(glyph)
+        }
+        scoreList.replaceChildren(rows)
+        filterLibrary()
     }
 }
 
 function showUrlForm() {
+    libraryPage.close()
     const pane = dialog('链接导入')
     const form = $('#url-form').content.firstElementChild.cloneNode(true)
     pane.appendChild(form)
@@ -473,18 +511,20 @@ function showUrlForm() {
     }
 }
 $('#close').onclick = () => panel.close()
-panel.onclick = (e) => {
-    if (e.target === panel) {
-        const rect = panel.getBoundingClientRect()
+function closeOnBackdrop(e) {
+    if (e.target === e.currentTarget) {
+        const rect = e.currentTarget.getBoundingClientRect()
         if (
             e.clientX < rect.left ||
             e.clientX > rect.right ||
             e.clientY < rect.top ||
             e.clientY > rect.bottom
         )
-            panel.close()
+            e.currentTarget.close()
     }
 }
+panel.onclick = closeOnBackdrop
+libraryPage.onclick = closeOnBackdrop
 $('#settings').onclick = () => {
     stop()
     settings()
@@ -492,21 +532,17 @@ $('#settings').onclick = () => {
 $('#mode').onclick = () => {
     stop()
     const pane = dialog('练习模式')
-    const modes = [
-        ['连贯演奏', '标记错音和漏音，继续跟随演奏'],
-        ['纠错练习', '等待弹对，和弦支持单独补音'],
-    ]
-    modes.forEach(([title, detail], i) => {
+    for (const [mode, [title, detail]] of Object.entries(modes)) {
         const el = button(
             pane,
             '',
             () => {
-                options.strict = !!i
+                options.mode = mode
                 if (score) seek(currentMeasure(), tracker.current?.beat)
                 else choices()
                 panel.close()
             },
-            'choice' + (+options.strict === i ? ' selected' : ''),
+            'choice' + (options.mode === mode ? ' selected' : ''),
         )
         const block = document.createElement('div')
         block.textContent = title
@@ -514,8 +550,8 @@ $('#mode').onclick = () => {
         description.textContent = detail
         block.appendChild(description)
         el.appendChild(block)
-        if (+options.strict === i) icon(el.appendChild(document.createElement('i')), 'wave')
-    })
+        if (options.mode === mode) icon(el.appendChild(document.createElement('i')), 'wave')
+    }
 }
 $('#notation').onclick = (e) => {
     if (!e.target.dataset.value) return
@@ -529,28 +565,14 @@ $('#hands').onclick = (e) => {
     seek(currentMeasure())
 }
 $('#fingers').onclick = () => {
-    editing = false
     options.fingers = !options.fingers
     choices()
     refresh(true)
-}
-$('#edit').onclick = () => {
-    if (!score) return
-    stop()
-    editing = !editing
-    options.fingers = true
-    choices()
-    refresh(true)
-    status(editing ? '点选音符' : '准备就绪', editing ? '修改指法' : '等待开始练习')
 }
 sheet.onclick = (e) => {
     const target = e.target.closest('[data-note],[data-measure]')
     if (!target) return
     const note = score.byId.get(target.dataset.note)
-    if (editing) {
-        if (note && !note.rest) editFinger(note)
-        return
-    }
     if (note) seek(note.measure, note.beat)
     else seek(+target.dataset.measure)
 }
@@ -581,6 +603,7 @@ sheet.ontouchend = (e) => {
 }
 
 const feedback = {
+    advanced: '正在跟谱',
     correct: '正确',
     wrong: '错音',
     missing: '漏音',
@@ -595,7 +618,7 @@ function flush(at) {
     const result = tracker.hear(keys, at, options, [...soft])
     attacks.clear()
     soft.clear()
-    const played = keys.map(pitchName).join(' ')
+    const played = options.mode === 'advance' ? '无差别继续' : keys.map(pitchName).join(' ')
     const expected = result.notes.map((n) => pitchName(n.midi)).join(' ')
     const detail = expected ? played + ' · 应弹 ' + expected : played
     $('#status').className = result.kind
@@ -608,7 +631,7 @@ function flush(at) {
 }
 
 window.hear = (keys, at, weak = []) => {
-    if (!listening) return
+    if (!listening || !keys.length) return
     keys.forEach((k) => attacks.add(k))
     weak.forEach((k) => soft.add(k))
     if (!micTimer) {
@@ -629,7 +652,8 @@ window.micState = (state) => {
     $('#status').className = ''
     icon($('#listen i'), listening ? 'pause' : 'mic')
     $('#listen span').textContent = listening ? '暂停练习' : '开始练习'
-    if (listening) status('正在聆听', options.rhythm ? '音准与节奏' : '音准检查')
+    if (listening && options.mode === 'advance') status('正在聆听', '识别到琴键后前进')
+    else if (listening) status('正在聆听', options.rhythm ? '音准与节奏' : '音准检查')
     else {
         clearTimeout(micTimer)
         micTimer = null
@@ -652,11 +676,11 @@ $('#listen').onclick = () => {
     if (listening) return stop()
     if (!tracker.current) seek(0)
     if (!window.Piano) return message('请在 Android 应用中使用麦克风练习')
-    window.Piano.start()
+    window.Piano.start(options.mode === 'advance' ? options.sensitivity : 'GRADED')
 }
 window.backAction = () => {
     if (panel.open) panel.close()
-    else if (editing) $('#edit').click()
+    else if (libraryPage.open) libraryPage.close()
     else if (listening) stop()
     else return false
     return true
@@ -667,7 +691,7 @@ async function init() {
     $('#prev').disabled = $('#next').disabled = true
     database = await openDB()
     const last = localStorage.getItem('last')
-    const item = last && (await library('get', last))
+    const item = last && (await readScore(last))
     if (item) return load(item)
     const demo = await fetch('private.musicxml')
     if (demo.ok) return add(await demo.arrayBuffer(), '练习曲')
