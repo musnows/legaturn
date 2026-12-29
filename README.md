@@ -1,6 +1,6 @@
-# 琴页
+# Legaturn · 琴页
 
-琴页是一款为 Android 平板设计的横屏钢琴练习应用，也支持手机。导入 MusicXML 后，可以在简谱和五线谱之间切换。练习时，琴页通过设备麦克风识别琴声，标出弹奏位置，随进度更新谱面。
+Legaturn（琴页）是一款为 Android 平板设计的横屏钢琴练习应用，也支持手机。导入 MusicXML 后，可以在简谱和五线谱之间切换。练习时，琴页通过设备麦克风识别琴声，标出弹奏位置，随进度更新谱面。
 
 > **曲谱由用户自行提供，琴谱来源与本项目无关。** 仓库仅分发软件源码及配套工具。详见 [XML 琴谱来源与版权免责声明](#xml-琴谱来源与版权免责声明)。
 
@@ -67,8 +67,8 @@
 准备 JDK 17 或 21、Android SDK Platform 36 和 Android SDK Build-Tools 35.0.0。通过 `ANDROID_HOME` 或项目根目录下的 `local.properties` 配置 SDK 路径。仓库包含 Gradle Wrapper，首次构建需要联网下载依赖。
 
 ```sh
-git clone https://github.com/musnows/piano-app.git
-cd piano-app
+git clone https://github.com/musnows/legaturn.git
+cd legaturn
 ./gradlew assembleDebug
 ```
 
@@ -86,7 +86,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 音乐作品、编曲、制谱及相关素材的权利归各自权利人所有。**本项目的 MIT 许可仅适用于项目自身的软件及文档，不授予任何琴谱的使用或传播权利。** 文件格式转换、导入或指法编辑不会改变原有权利归属和许可条件。
 
-请在获得授权或适用法律允许的范围内获取、转换、使用和分享琴谱。提交 Issue 或 Pull Request 时，请避免附上无权公开的曲谱、截图或下载链接。如发现本仓库中存在涉嫌侵权的内容，可通过 [GitHub Issues](https://github.com/musnows/piano-app/issues) 提供相关文件路径和权利说明，供维护者核查。
+请在获得授权或适用法律允许的范围内获取、转换、使用和分享琴谱。提交 Issue 或 Pull Request 时，请避免附上无权公开的曲谱、截图或下载链接。如发现本仓库中存在涉嫌侵权的内容，可通过 [GitHub Issues](https://github.com/musnows/legaturn/issues) 提供相关文件路径和权利说明，供维护者核查。
 
 ## 开源许可
 

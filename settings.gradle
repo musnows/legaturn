@@ -11,5 +11,5 @@ dependencyResolutionManagement {
         google()
     }
 }
-rootProject.name = "Piano"
+rootProject.name = "Legaturn"
 include ":app"
