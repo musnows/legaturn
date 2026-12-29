@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="zh-CN">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+        <meta
+            http-equiv="Content-Security-Policy"
+            content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; object-src 'none'; frame-src 'none'"
+        />
+        <title>琴页</title>
+        <link rel="stylesheet" href="style.css" />
+        <script defer src="vendor/opensheetmusicdisplay.min.js"></script>
+        <script type="module" src="app.js"></script>
+    </head>
+    <body>
+        <header>
+            <button id="library" aria-label="曲库">
+                <i data-icon="book"></i>
+                <span>曲库</span>
+            </button>
+            <div class="heading">
+                <h1 id="title">琴页</h1>
+                <span id="composer"></span>
+            </div>
+            <div class="switch" id="notation">
+                <button data-value="number">简谱</button>
+                <button data-value="staff">五线谱</button>
+            </div>
+            <button id="settings" aria-label="练习设置"><i data-icon="settings"></i></button>
+        </header>
+        <main>
+            <nav>
+                <span id="meter"></span>
+                <div id="hands" class="switch">
+                    <button data-value="0">双手</button>
+                    <button data-value="2">左手</button>
+                    <button data-value="1">右手</button>
+                </div>
+                <button id="mode">
+                    <i data-icon="wave"></i>
+                    <span>连贯演奏</span>
+                    <i data-icon="down"></i>
+                </button>
+                <button id="fingers" aria-label="显示指法">
+                    <i data-icon="hand"></i>
+                    指法
+                </button>
+                <button id="edit" aria-label="编辑指法">
+                    <i data-icon="edit"></i>
+                    <span>编辑</span>
+                </button>
+            </nav>
+            <section id="sheet" aria-label="曲谱"></section>
+            <div id="empty" hidden>
+                <i data-icon="book"></i>
+                <h2>导入第一份曲谱</h2>
+                <p>选择 MusicXML 格式的钢琴谱</p>
+                <button class="primary import">本地导入 XML</button>
+                <button id="empty-url">链接导入</button>
+            </div>
+            <div id="timeline">
+                <output id="position"></output>
+                <input id="progress" type="range" min="1" value="1" aria-label="定位小节" />
+                <span id="total"></span>
+            </div>
+        </main>
+        <footer>
+            <div class="status">
+                <i data-icon="wave"></i>
+                <div>
+                    <strong id="status">准备就绪</strong>
+                    <small id="detail"></small>
+                </div>
+            </div>
+            <button id="listen" class="primary">
+                <i data-icon="mic"></i>
+                <span>开始练习</span>
+            </button>
+            <div class="paging">
+                <button id="prev" aria-label="上一页"><i data-icon="left"></i></button>
+                <button id="next" aria-label="下一页"><i data-icon="right"></i></button>
+            </div>
+        </footer>
+        <input type="file" id="file" accept=".xml,.musicxml,application/xml,text/xml,application/vnd.recordare.musicxml+xml" hidden />
+        <template id="url-form">
+            <form class="url-form" novalidate>
+                <div class="switch">
+                    <button type="button" class="selected" aria-pressed="true">单曲导入</button>
+                    <button type="button" aria-pressed="false">批量导入</button>
+                </div>
+                <label for="source-url">MusicXML 链接</label>
+                <input id="source-url" type="url" inputmode="url" autocomplete="off" autocapitalize="off"
+                    spellcheck="false" placeholder="https://example.com/score.musicxml" />
+                <div class="list-hint" hidden>
+                    JSON 清单示例
+                    <code>["https://example.com/a.musicxml",<br /> "https://example.com/b.musicxml"]</code>
+                </div>
+                <div class="url-status" role="status" hidden></div>
+                <button type="submit" class="primary">导入曲谱</button>
+            </form>
+        </template>
+        <dialog id="panel">
+            <div class="caption">
+                <h2></h2>
+                <button id="close" aria-label="关闭"><i data-icon="x"></i></button>
+            </div>
+            <div id="content"></div>
+        </dialog>
+        <div id="message" role="status" hidden></div>
+    </body>
+</html>

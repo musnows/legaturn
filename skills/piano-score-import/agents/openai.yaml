@@ -1,0 +1,4 @@
+interface:
+  display_name: "钢琴谱转 MusicXML"
+  short_description: "将用户提供的双手简谱或五线谱整理成练琴应用可导入的 MusicXML"
+  default_prompt: "使用 $piano-score-import 将我提供的钢琴谱转换为可导入的 MusicXML 并检查时值与指法。"

@@ -1,0 +1,15 @@
+.gradle/
+.idea/
+.kotlin/
+.ai-docs/
+local.properties
+**/build/
+*.iml
+.DS_Store
+node_modules/
+app/src/debug/assets/*.musicxml
+app/src/debug/assets/*.xml
+*.apk
+*.aab
+*.keystore
+*.jks
