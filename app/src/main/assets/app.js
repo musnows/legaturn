@@ -1,6 +1,7 @@
 import { parseScore, sequence, keyName, pitchName } from './score.js'
 import { drawNumber, drawStaff, highlight } from './render.js'
 import { Follower, slots } from './follow.js'
+import { Playback, tempos, nearestMark, parseTempo } from './playback.js'
 import { importLinks } from './url-import.js'
 import './vendor/spark-md5.min.js'
 
@@ -20,6 +21,7 @@ const paths = {
     hand: 'M6 13V6a1.6 1.6 0 0 1 3.2 0v5V3.8a1.6 1.6 0 0 1 3.2 0V11 5a1.6 1.6 0 0 1 3.2 0v7V8a1.6 1.6 0 0 1 3.2 0v7c0 8-9 9-13 4l-4-5c-1-2 1-3 2-2l2.2 2',
     x: 'M6 6l12 12M18 6L6 18',
     pause: 'M9 5v14M15 5v14',
+    play: 'M6 4l13 8-13 8z',
     mic: 'M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0zM5 10v1a7 7 0 0 0 14 0v-1M12 18v4M9 22h6',
 }
 function icon(el, key) {
@@ -33,6 +35,7 @@ const modes = {
     flow: ['连贯演奏', '标记错音和漏音，继续跟随演奏'],
     strict: ['纠错练习', '等待弹对，和弦支持单独补音'],
     advance: ['无差别继续', '识别到琴键就前进一步，和弦算一次，不检查对错'],
+    auto: ['自动播放', '按设定的拍速自动走谱和翻页，无需麦克风'],
 }
 const sensitivities = ['LOW', 'STANDARD', 'HIGH']
 const { strict, ...saved } = JSON.parse(localStorage.getItem('preferences') || '{}')
@@ -46,12 +49,15 @@ const options = {
     rhythm: false,
     fingers: true,
     ...saved,
+    bpm: parseTempo(saved.bpm) ?? 80,
 }
 const panel = $('#panel')
 const libraryPage = $('#library-page')
 const scoreList = $('.score-list')
 const scoreQuery = $('#score-query')
 const sheet = $('#sheet')
+const bpmInput = $('#bpm')
+const tempoSlider = $('#tempo-slider')
 let score,
     record,
     tracker,
@@ -123,6 +129,64 @@ function currentMeasure() {
     return tracker.current?.measure ?? tracker.events.at(-1)?.measure ?? 0
 }
 
+function syncTempo() {
+    const index = nearestMark(options.bpm)
+    bpmInput.value = options.bpm
+    tempoSlider.value = index
+    tempoSlider.setAttribute('aria-valuetext', options.bpm + ' BPM')
+    tempoSlider.style.setProperty('--at', (100 * index) / (tempos.length - 1) + '%')
+}
+
+function changeTempo(value) {
+    const bpm = parseTempo(value)
+    if (bpm === null) {
+        syncTempo()
+        message('拍速必须是 10–300 之间的整数（BPM）')
+        return
+    }
+    if (bpm !== options.bpm) {
+        options.bpm = bpm
+        if (tracker instanceof Playback) tracker.setTempo(bpm)
+        localStorage.setItem('preferences', JSON.stringify(options))
+    }
+    syncTempo()
+}
+
+tempoSlider.max = tempos.length - 1
+for (const [index, bpm] of tempos.entries()) {
+    const tick = document.createElement('span')
+    if ([40, 60, 72, 120, 144, 208].includes(bpm)) tick.textContent = bpm
+    tick.style.left = (100 * index) / (tempos.length - 1) + '%'
+    $('#tempo-marks').appendChild(tick)
+}
+tempoSlider.oninput = () => changeTempo(tempos[tempoSlider.valueAsNumber])
+tempoSlider.onclick = () => changeTempo(tempos[tempoSlider.valueAsNumber])
+bpmInput.onfocus = () => bpmInput.select()
+bpmInput.onblur = () => changeTempo(bpmInput.value)
+bpmInput.onkeydown = (event) => {
+    if (event.key === 'Escape') syncTempo()
+    if (event.key === 'Enter' || event.key === 'Escape') bpmInput.blur()
+}
+
+function playbackControls() {
+    const automatic = options.mode === 'auto'
+    $('#tempo').hidden = !automatic
+    $('footer').classList.toggle('auto', automatic)
+    icon($('.status i'), automatic ? 'music' : 'wave')
+    if (listening) return
+    if (!automatic) {
+        icon($('#listen i'), 'mic')
+        $('#listen span').textContent = '开始练习'
+        return
+    }
+    icon($('#listen i'), tracker?.running ? 'pause' : 'play')
+    let action = '开始播放'
+    if (tracker?.running) action = '暂停播放'
+    else if (tracker && !tracker.current) action = '重新播放'
+    else if (tracker?.anchor !== undefined) action = '继续播放'
+    $('#listen span').textContent = action
+}
+
 function choices() {
     for (const [id, value] of [
         ['hands', options.hand],
@@ -134,6 +198,9 @@ function choices() {
         })
     }
     $('#mode span').textContent = modes[options.mode][0]
+    icon($('#mode i'), options.mode === 'auto' ? 'play' : 'wave')
+    playbackControls()
+    syncTempo()
     $('#fingers').classList.toggle('selected', options.fingers)
     $('#listen').disabled = !score || !tracker.events.length
     localStorage.setItem('preferences', JSON.stringify(options))
@@ -222,6 +289,13 @@ async function renderPart(part, start, count, version) {
 function seek(index, beat = 0) {
     if (!score) return
     stop()
+    if (options.mode === 'auto') {
+        tracker = new Playback(score, options.hand, index, beat, options.bpm, updatePlayback)
+        choices()
+        refresh(true)
+        status('准备播放', '四分音符为一拍')
+        return
+    }
     const events = sequence(score, options.hand)
     const first = events.findIndex((e) => e.measure > index || (e.measure === index && e.beat >= beat))
     tracker = new Follower(events, first < 0 ? Math.max(0, events.length - 1) : first)
@@ -538,8 +612,10 @@ $('#mode').onclick = () => {
             '',
             () => {
                 options.mode = mode
-                if (score) seek(currentMeasure(), tracker.current?.beat)
-                else choices()
+                if (score) {
+                    if (mode === 'auto' && !tracker.index) seek(0)
+                    else seek(currentMeasure(), tracker.current?.beat)
+                } else choices()
                 panel.close()
             },
             'choice' + (options.mode === mode ? ' selected' : ''),
@@ -550,7 +626,7 @@ $('#mode').onclick = () => {
         description.textContent = detail
         block.appendChild(description)
         el.appendChild(block)
-        if (options.mode === mode) icon(el.appendChild(document.createElement('i')), 'wave')
+        if (options.mode === mode) icon(el.appendChild(document.createElement('i')), mode === 'auto' ? 'play' : 'wave')
     }
 }
 $('#notation').onclick = (e) => {
@@ -648,6 +724,10 @@ window.level = (value) => {
     $('.status i').style.boxShadow = '0 0 0 ' + Math.min(8, value / 10) + 'px #80cdbb44'
 }
 window.micState = (state) => {
+    if (options.mode === 'auto') {
+        if (state === 'on') window.Piano?.stop()
+        return
+    }
     listening = state === 'on'
     $('#status').className = ''
     icon($('#listen i'), listening ? 'pause' : 'mic')
@@ -666,22 +746,51 @@ window.micState = (state) => {
         if (state === 'error') message('麦克风不可用，请稍后重试')
     }
 }
+function updatePlayback() {
+    refresh()
+    if (!tracker.current) {
+        window.Piano?.keepScreenOn(false)
+        playbackControls()
+        status('播放完成', '已到曲尾')
+    }
+}
+
+function pausePlayback() {
+    if (!(tracker instanceof Playback) || !tracker.running) return
+    tracker.pause()
+    window.Piano?.keepScreenOn(false)
+    playbackControls()
+    status('已暂停', '点击继续播放')
+}
+window.pausePlayback = pausePlayback
+document.addEventListener('visibilitychange', () => {
+    if (document.hidden) pausePlayback()
+})
+
 function stop() {
+    pausePlayback()
     if (listening) {
         window.Piano?.stop()
         window.micState('off')
     }
 }
 $('#listen').onclick = () => {
-    if (listening) return stop()
+    if (listening || tracker.running) return stop()
     if (!tracker.current) seek(0)
+    if (options.mode === 'auto') {
+        tracker.start()
+        window.Piano?.keepScreenOn(true)
+        playbackControls()
+        status('播放中', '四分音符为一拍')
+        return
+    }
     if (!window.Piano) return message('请在 Android 应用中使用麦克风练习')
     window.Piano.start(options.mode === 'advance' ? options.sensitivity : 'GRADED')
 }
 window.backAction = () => {
     if (panel.open) panel.close()
     else if (libraryPage.open) libraryPage.close()
-    else if (listening) stop()
+    else if (listening || tracker?.running) stop()
     else return false
     return true
 }

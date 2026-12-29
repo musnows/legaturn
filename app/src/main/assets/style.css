@@ -315,6 +315,90 @@ nav > button {
     border-radius: 50%;
     box-shadow: 0 0 0 3px white;
 }
+footer.auto {
+    grid-template-columns: 150px minmax(0, 1fr) auto auto;
+    gap: clamp(18px, 3vw, 60px);
+}
+#tempo {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    min-width: 0;
+}
+.tempo-input {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--green);
+    font: 600 14px var(--mono);
+}
+#bpm {
+    width: 76px;
+    padding: 8px 4px;
+    border-radius: 10px;
+    border: 1px solid #b3d4c8;
+    background: #eff8f4;
+    font: 600 22px var(--mono);
+    text-align: center;
+    color: var(--green);
+    user-select: text;
+}
+#bpm:focus {
+    outline: 2px solid var(--green);
+}
+.tempo-scale {
+    flex: 1;
+    min-width: 0;
+    padding: 0 5px;
+}
+#tempo-slider {
+    display: block;
+    appearance: none;
+    margin: 0;
+    background: transparent;
+    height: 32px;
+    width: 100%;
+    cursor: pointer;
+}
+#tempo-slider::-webkit-slider-runnable-track {
+    height: 5px;
+    border-radius: 4px;
+    background: linear-gradient(to right, var(--green) var(--at), var(--line) var(--at));
+}
+#tempo-slider::-webkit-slider-thumb {
+    appearance: none;
+    width: 20px;
+    height: 20px;
+    margin-top: -7.5px;
+    border-radius: 50%;
+    background: var(--green);
+    border: 2px solid white;
+    box-shadow: 0 1px 5px #163d3444;
+}
+#tempo-marks {
+    position: relative;
+    height: 16px;
+    margin: 0 10px;
+    color: var(--soft);
+    font: 12px var(--mono);
+}
+#tempo-marks span {
+    position: absolute;
+    transform: translateX(-50%);
+}
+#tempo-marks span::before {
+    content: '';
+    position: absolute;
+    left: 50%;
+    bottom: calc(100% + 3px);
+    width: 1px;
+    height: 5px;
+    background: #94aca4;
+}
+#tempo-marks span:empty::before {
+    height: 3px;
+    background: #c6d4cf;
+}
 footer {
     height: 90px;
     border-top: 1px solid var(--line);
@@ -790,6 +874,39 @@ h2 {
         display: none;
     }
 }
+@media (max-width: 960px), (max-height: 520px) {
+    footer.auto {
+        grid-template-columns: minmax(0, 1fr) auto auto;
+        gap: 16px;
+    }
+    footer.auto .status {
+        display: none;
+    }
+    #tempo {
+        gap: 10px;
+    }
+    #bpm {
+        width: 56px;
+        font-size: 18px;
+        padding: 6px 2px;
+    }
+    .tempo-input {
+        font-size: 12px;
+    }
+    #tempo-slider {
+        height: 26px;
+    }
+    #tempo-marks {
+        font-size: 11px;
+        height: 13px;
+    }
+}
+@media (max-width: 720px) {
+    #tempo-marks span:nth-child(15),
+    #tempo-marks span:nth-child(31) {
+        font-size: 0;
+    }
+}
 @media (max-height: 520px) {
     .import-errors {
         max-height: min(48vh, 216px);
@@ -953,6 +1070,9 @@ h2 {
     gap: 4px;
 }
 @media (max-height: 250px) {
+    body:has(#bpm:focus) #sheet {
+        visibility: hidden;
+    }
     body:has(.url-form) #sheet {
         visibility: hidden;
     }

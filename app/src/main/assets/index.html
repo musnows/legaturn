@@ -68,6 +68,17 @@
                     <small id="detail"></small>
                 </div>
             </div>
+            <div id="tempo" hidden>
+                <label class="tempo-input">
+                    <input id="bpm" aria-label="自定义拍速" type="text" inputmode="numeric" enterkeyhint="done"
+                        autocomplete="off" aria-description="10 到 300 的整数" />
+                    BPM
+                </label>
+                <div class="tempo-scale">
+                    <input id="tempo-slider" aria-label="节拍器档位" type="range" min="0" step="1" />
+                    <div id="tempo-marks" aria-hidden="true"></div>
+                </div>
+            </div>
             <button id="listen" class="primary">
                 <i data-icon="mic"></i>
                 <span>开始练习</span>

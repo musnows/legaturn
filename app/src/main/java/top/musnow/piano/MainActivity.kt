@@ -154,6 +154,10 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface fun stop() = runOnUiThread { stopListening() }
+
+        @JavascriptInterface fun keepScreenOn(enabled: Boolean) = runOnUiThread {
+            view.keepScreenOn = enabled && foreground
+        }
     }
 
     override fun onRequestPermissionsResult(code: Int, names: Array<out String>, results: IntArray) {
@@ -205,6 +209,8 @@ class MainActivity : Activity() {
     override fun onStop() {
         foreground = false
         stopListening()
+        view.keepScreenOn = false
+        emit("pausePlayback?.()")
         emit("micState?.('off')")
         super.onStop()
     }

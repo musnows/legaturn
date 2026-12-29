@@ -257,6 +257,18 @@ export async function drawStaff(part, measures, options) {
                 for (const entry of staff.staffEntries) {
                     for (const voice of entry.graphicalVoiceEntries) {
                         const graph = voice.notes.filter((g) => !g.sourceNote.isRest())
+                        if (!graph.length && voice.notes.length && options.mode === 'auto') {
+                            const rest = voice.notes[0]
+                            const beat = rest.sourceNote.ParentVoiceEntry.Timestamp.RealValue * 4
+                            const note = m.notes.find(
+                                (n) => n.rest && n.staff === s + 1 && Math.abs(n.beat - beat) < 0.0001,
+                            )
+                            const group = note && rest.getSVGGElement()
+                            if (group) {
+                                const box = group.getBBox()
+                                bindNote(group, note, box.x + box.width / 2)
+                            }
+                        }
                         if (!graph.length) continue
                         const source = graph[0].sourceNote.ParentVoiceEntry
                         const beat = source.Timestamp.RealValue * 4
